@@ -59,6 +59,12 @@ class _NotionBlockEditorState extends State<NotionBlockEditor> {
       if (delta.length <= 1 || !_controller.document.toDelta().toList().any((op) => op.attributes?['list'] == 'ordered')) {
         _controller.formatSelection(Attribute.ol);
       }
+    } else if (widget.block.type == NotionBlockType.heading1) {
+      _controller.formatSelection(Attribute.h1);
+    } else if (widget.block.type == NotionBlockType.heading2) {
+      _controller.formatSelection(Attribute.h2);
+    } else if (widget.block.type == NotionBlockType.heading3) {
+      _controller.formatSelection(Attribute.h3);
     }
   }
 
@@ -74,7 +80,14 @@ class _NotionBlockEditorState extends State<NotionBlockEditor> {
 
   void _onKeyPressed(KeyEvent event) {
     if (event is KeyDownEvent) {
-      if (event.logicalKey == LogicalKeyboardKey.slash) {
+      if (event.logicalKey == LogicalKeyboardKey.enter) {
+        // Apenas para headings, Enter cria um novo bloco de texto e foca nele
+        if (widget.block.type == NotionBlockType.heading1 || widget.block.type == NotionBlockType.heading2 || widget.block.type == NotionBlockType.heading3) {
+          // Prevenir o comportamento padrão do Enter
+          widget.onAddNewBlock?.call(NotionBlockType.text);
+          return;
+        }
+      } else if (event.logicalKey == LogicalKeyboardKey.slash) {
         // Se a linha estiver vazia, mostrar menu
         if (_controller.document.toPlainText().trim().isEmpty || _controller.document.toPlainText().trim() == '/') {
           widget.onShowBlockSelector();
@@ -96,7 +109,7 @@ class _NotionBlockEditorState extends State<NotionBlockEditor> {
     }
   }
 
-  Widget _buildQuillEditor() {
+  Widget _buildQuillEditor({bool singleLine = false}) {
     return QuillEditor.basic(controller: _controller, focusNode: widget.focusNode);
   }
 
@@ -104,6 +117,12 @@ class _NotionBlockEditorState extends State<NotionBlockEditor> {
     switch (widget.block.type) {
       case NotionBlockType.divider:
         return Container(height: 1, color: Colors.grey[300], margin: const EdgeInsets.symmetric(vertical: 16.0));
+
+      case NotionBlockType.heading1:
+      case NotionBlockType.heading2:
+      case NotionBlockType.heading3:
+        // Headings são single line
+        return _buildQuillEditor(singleLine: true);
 
       case NotionBlockType.bulletList:
       case NotionBlockType.numberedList:

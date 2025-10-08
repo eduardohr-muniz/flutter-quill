@@ -36,8 +36,8 @@ class NotionService extends ChangeNotifier {
     notifyListeners();
   }
 
-  void addBlock(NotionBlockType type, {int? index}) {
-    if (_currentPage == null) return;
+  String? addBlock(NotionBlockType type, {int? index}) {
+    if (_currentPage == null) return null;
 
     final controller = QuillController.basic();
     final block = NotionBlock(type: type, controller: controller);
@@ -52,6 +52,8 @@ class NotionService extends ChangeNotifier {
     _currentPage = _currentPage!.copyWith(blocks: blocks);
     _updatePage(_currentPage!);
     notifyListeners();
+
+    return block.id;
   }
 
   void removeBlock(String blockId) {
