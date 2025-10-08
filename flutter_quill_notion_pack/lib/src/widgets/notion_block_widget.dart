@@ -72,8 +72,17 @@ class _NotionBlockWidgetState extends State<NotionBlockWidget> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Block selector (when showing)
-                  if (_showBlockSelector) NotionBlockSelector(currentType: widget.block.type, onTypeChanged: _onBlockTypeChanged, onAddBlock: _onAddBlock, onClose: () => setState(() => _showBlockSelector = false)),
+                // Block selector (when showing)
+                if (_showBlockSelector)
+                  TapRegion(
+                    onTapOutside: (event) => setState(() => _showBlockSelector = false),
+                    child: NotionBlockSelector(
+                      currentType: widget.block.type,
+                      onTypeChanged: _onBlockTypeChanged,
+                      onAddBlock: _onAddBlock,
+                      onClose: () => setState(() => _showBlockSelector = false),
+                    ),
+                  ),
 
                   // Block editor
                   NotionBlockEditor(
