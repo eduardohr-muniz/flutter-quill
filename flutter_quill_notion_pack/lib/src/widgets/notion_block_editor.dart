@@ -12,65 +12,78 @@ class NotionBlockEditor extends StatefulWidget {
   final VoidCallback onRemove;
   final VoidCallback onToggleCollapse;
   final Function(NotionBlockType)? onAddNewBlock;
+  final VoidCallback? onClearSlash;
 
-  const NotionBlockEditor({super.key, required this.block, required this.focusNode, required this.onTextChanged, required this.onShowBlockSelector, required this.onRemove, required this.onToggleCollapse, this.onAddNewBlock});
+  const NotionBlockEditor({super.key, required this.block, required this.focusNode, required this.onTextChanged, required this.onShowBlockSelector, required this.onRemove, required this.onToggleCollapse, this.onAddNewBlock, this.onClearSlash});
 
   @override
   State<NotionBlockEditor> createState() => _NotionBlockEditorState();
 }
 
 class _NotionBlockEditorState extends State<NotionBlockEditor> {
-  late TextEditingController _controller;
+  late QuillController _controller;
   bool _isShowingSlashMenu = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = TextEditingController(text: widget.block.controller.document.toPlainText());
+    _controller = widget.block.controller;
+    _controller.addListener(_onTextChanged);
+    _initializeBlockStyle();
   }
 
   @override
   void didUpdateWidget(NotionBlockEditor oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.block != widget.block) {
-      _controller.text = widget.block.controller.document.toPlainText();
+      oldWidget.block.controller.removeListener(_onTextChanged);
+      _controller = widget.block.controller;
+      _controller.addListener(_onTextChanged);
+
+      // Inicializar estilo após o build
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _initializeBlockStyle();
+      });
+    }
+  }
+
+  void _initializeBlockStyle() {
+    // Aplicar estilo de lista se necessário
+    if (widget.block.type == NotionBlockType.bulletList) {
+      final delta = _controller.document.toDelta();
+      if (delta.length <= 1 || !_controller.document.toDelta().toList().any((op) => op.attributes?['list'] == 'bullet')) {
+        _controller.formatSelection(Attribute.ul);
+      }
+    } else if (widget.block.type == NotionBlockType.numberedList) {
+      final delta = _controller.document.toDelta();
+      if (delta.length <= 1 || !_controller.document.toDelta().toList().any((op) => op.attributes?['list'] == 'ordered')) {
+        _controller.formatSelection(Attribute.ol);
+      }
     }
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller.removeListener(_onTextChanged);
     super.dispose();
   }
 
-  void _onTextChanged(String text) {
-    // Update the QuillController document with the new text
-    final document = Document()..insert(0, text);
-    widget.block.controller.document = document;
+  void _onTextChanged() {
     widget.onTextChanged();
   }
 
   void _onKeyPressed(KeyEvent event) {
     if (event is KeyDownEvent) {
-      if (event.logicalKey == LogicalKeyboardKey.enter) {
-        // Se a linha estiver vazia, criar novo bloco
-        if (_controller.text.trim().isEmpty) {
-          widget.onAddNewBlock?.call(NotionBlockType.text);
-          return;
-        }
-
-        // Se tem texto, criar novo bloco após o atual
-        widget.onAddNewBlock?.call(NotionBlockType.text);
-      } else if (event.logicalKey == LogicalKeyboardKey.slash) {
+      if (event.logicalKey == LogicalKeyboardKey.slash) {
         // Se a linha estiver vazia, mostrar menu
-        if (_controller.text.trim().isEmpty || _controller.text.trim() == '/') {
+        if (_controller.document.toPlainText().trim().isEmpty || _controller.document.toPlainText().trim() == '/') {
           widget.onShowBlockSelector();
           setState(() {
             _isShowingSlashMenu = true;
           });
         }
       } else if (event.logicalKey == LogicalKeyboardKey.backspace) {
-        if (_controller.text.isEmpty) {
+        if (_controller.document.toPlainText().isEmpty) {
           widget.onRemove();
         }
       } else if (event.logicalKey == LogicalKeyboardKey.escape) {
@@ -83,48 +96,8 @@ class _NotionBlockEditorState extends State<NotionBlockEditor> {
     }
   }
 
-  TextStyle _getTextStyle() {
-    switch (widget.block.type) {
-      case NotionBlockType.title:
-        return const TextStyle(fontSize: 32, fontWeight: FontWeight.w700, color: Colors.black, height: 1.2);
-      case NotionBlockType.heading1:
-        return const TextStyle(fontSize: 24, fontWeight: FontWeight.w600, color: Colors.black, height: 1.3);
-      case NotionBlockType.heading2:
-        return const TextStyle(fontSize: 20, fontWeight: FontWeight.w600, color: Colors.black, height: 1.3);
-      case NotionBlockType.heading3:
-        return const TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Colors.black, height: 1.3);
-      case NotionBlockType.quote:
-        return TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Colors.grey[700], height: 1.5, fontStyle: FontStyle.italic);
-      case NotionBlockType.code:
-        return TextStyle(fontSize: 14, fontWeight: FontWeight.w400, color: Colors.grey[800], height: 1.4, fontFamily: 'monospace');
-      default:
-        return const TextStyle(fontSize: 16, fontWeight: FontWeight.w400, color: Colors.black, height: 1.5);
-    }
-  }
-
-  String _getPlaceholder() {
-    switch (widget.block.type) {
-      case NotionBlockType.text:
-        return 'Type \'/\' for commands or press Enter for new block';
-      case NotionBlockType.heading1:
-        return 'Heading 1';
-      case NotionBlockType.heading2:
-        return 'Heading 2';
-      case NotionBlockType.heading3:
-        return 'Heading 3';
-      case NotionBlockType.bulletList:
-        return 'List item';
-      case NotionBlockType.numberedList:
-        return 'List item';
-      case NotionBlockType.toggle:
-        return 'Toggle';
-      case NotionBlockType.quote:
-        return 'Quote';
-      case NotionBlockType.code:
-        return 'Code';
-      default:
-        return 'Type \'/\' for commands or press Enter for new block';
-    }
+  Widget _buildQuillEditor() {
+    return QuillEditor.basic(controller: _controller, focusNode: widget.focusNode);
   }
 
   Widget _buildBlockContent() {
@@ -132,39 +105,21 @@ class _NotionBlockEditorState extends State<NotionBlockEditor> {
       case NotionBlockType.divider:
         return Container(height: 1, color: Colors.grey[300], margin: const EdgeInsets.symmetric(vertical: 16.0));
 
+      case NotionBlockType.bulletList:
+      case NotionBlockType.numberedList:
+        return _buildQuillEditor();
+
       case NotionBlockType.toggle:
-        return Row(
-          children: [
-            GestureDetector(onTap: widget.onToggleCollapse, child: Icon(widget.block.isCollapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown, size: 16, color: Colors.grey[600])),
-            const SizedBox(width: 8),
-            Expanded(
-              child: TextField(
-                controller: _controller,
-                focusNode: widget.focusNode,
-                onChanged: _onTextChanged,
-                style: _getTextStyle(),
-                decoration: InputDecoration(hintText: _getPlaceholder(), hintStyle: TextStyle(fontSize: 16, color: Colors.grey[400]), border: InputBorder.none),
-              ),
-            ),
-          ],
-        );
+        return Row(children: [GestureDetector(onTap: widget.onToggleCollapse, child: Icon(widget.block.isCollapsed ? LucideIcons.chevronRight : LucideIcons.chevronDown, size: 16, color: Colors.grey[600])), const SizedBox(width: 8), Expanded(child: _buildQuillEditor())]);
 
       case NotionBlockType.quote:
-        return Container(
-          padding: const EdgeInsets.only(left: 16.0),
-          decoration: BoxDecoration(border: Border(left: BorderSide(color: Colors.grey[300]!, width: 4))),
-          child: TextField(controller: _controller, focusNode: widget.focusNode, onChanged: _onTextChanged, style: _getTextStyle(), decoration: InputDecoration(hintText: _getPlaceholder(), hintStyle: TextStyle(fontSize: 16, color: Colors.grey[400]), border: InputBorder.none)),
-        );
+        return Container(padding: const EdgeInsets.only(left: 16.0), decoration: BoxDecoration(border: Border(left: BorderSide(color: Colors.grey[300]!, width: 4))), child: _buildQuillEditor());
 
       case NotionBlockType.code:
-        return Container(
-          padding: const EdgeInsets.all(12.0),
-          decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(8)),
-          child: TextField(controller: _controller, focusNode: widget.focusNode, onChanged: _onTextChanged, style: _getTextStyle(), decoration: InputDecoration(hintText: _getPlaceholder(), hintStyle: TextStyle(fontSize: 14, color: Colors.grey[400]), border: InputBorder.none)),
-        );
+        return Container(padding: const EdgeInsets.all(12.0), decoration: BoxDecoration(color: Colors.grey[100], borderRadius: BorderRadius.circular(8)), child: _buildQuillEditor());
 
       default:
-        return TextField(controller: _controller, focusNode: widget.focusNode, onChanged: _onTextChanged, style: _getTextStyle(), decoration: InputDecoration(hintText: _getPlaceholder(), hintStyle: TextStyle(fontSize: 16, color: Colors.grey[400]), border: InputBorder.none));
+        return _buildQuillEditor();
     }
   }
 

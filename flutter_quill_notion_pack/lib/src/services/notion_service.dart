@@ -17,6 +17,12 @@ class NotionService extends ChangeNotifier {
     final page = NotionPage(title: title);
     _pages.add(page);
     _currentPage = page;
+
+    // Adicionar um bloco vazio inicial se não houver blocos
+    if (_currentPage!.blocks.isEmpty) {
+      addBlock(NotionBlockType.text);
+    }
+
     notifyListeners();
   }
 
@@ -52,6 +58,14 @@ class NotionService extends ChangeNotifier {
     if (_currentPage == null) return;
 
     final blocks = _currentPage!.blocks.where((block) => block.id != blockId).toList();
+
+    // Garantir que sempre tenha pelo menos um bloco vazio
+    if (blocks.isEmpty) {
+      final controller = QuillController.basic();
+      final newBlock = NotionBlock(type: NotionBlockType.text, controller: controller);
+      blocks.add(newBlock);
+    }
+
     _currentPage = _currentPage!.copyWith(blocks: blocks);
     _updatePage(_currentPage!);
     notifyListeners();
@@ -86,6 +100,18 @@ class NotionService extends ChangeNotifier {
 
     _currentPage = _currentPage!.copyWith(blocks: blocks);
     _updatePage(_currentPage!);
+
+    // Se o bloco atualizado tem conteúdo e é o último bloco, adicionar um novo bloco vazio
+    final lastBlock = blocks.isNotEmpty ? blocks.last : null;
+    if (lastBlock != null && lastBlock.id == blockId && updatedBlock.controller.document.toPlainText().trim().isNotEmpty) {
+      // Adicionar novo bloco vazio no final
+      final controller = QuillController.basic();
+      final newBlock = NotionBlock(type: NotionBlockType.text, controller: controller);
+      final updatedBlocks = List<NotionBlock>.from(blocks)..add(newBlock);
+      _currentPage = _currentPage!.copyWith(blocks: updatedBlocks);
+      _updatePage(_currentPage!);
+    }
+
     notifyListeners();
   }
 

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_quill/flutter_quill.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import '../models/notion_block.dart';
 import 'notion_block_editor.dart';
@@ -40,10 +41,19 @@ class _NotionBlockWidgetState extends State<NotionBlockWidget> {
   }
 
   void _onBlockTypeChanged(NotionBlockType newType) {
+    // Limpar o texto do bloco (remover o "/")
+    final document = Document();
+    widget.block.controller.document = document;
+
     final updatedBlock = widget.block.copyWith(type: newType);
     widget.onUpdate(updatedBlock);
     setState(() {
       _showBlockSelector = false;
+    });
+
+    // Focar no bloco após selecionar
+    Future.delayed(const Duration(milliseconds: 100), () {
+      _focusNode.requestFocus();
     });
   }
 
@@ -69,41 +79,45 @@ class _NotionBlockWidgetState extends State<NotionBlockWidget> {
 
             // Block content
             Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              child: Stack(
+                clipBehavior: Clip.none,
                 children: [
-                // Block selector (when showing)
-                if (_showBlockSelector)
-                  TapRegion(
-                    onTapOutside: (event) => setState(() => _showBlockSelector = false),
-                    child: NotionBlockSelector(
-                      currentType: widget.block.type,
-                      onTypeChanged: _onBlockTypeChanged,
-                      onAddBlock: _onAddBlock,
-                      onClose: () => setState(() => _showBlockSelector = false),
-                    ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Block editor
+                      NotionBlockEditor(
+                        block: widget.block,
+                        focusNode: _focusNode,
+                        onTextChanged: _onTextChanged,
+                        onShowBlockSelector: () => setState(() => _showBlockSelector = true),
+                        onRemove: widget.onRemove,
+                        onToggleCollapse: widget.onToggleCollapse,
+                        onAddNewBlock: widget.onAddNewBlock,
+                      ),
+
+                      // Children blocks (for toggle, etc.)
+                      if (widget.block.children.isNotEmpty && !widget.block.isCollapsed)
+                        Container(
+                          margin: const EdgeInsets.only(left: 24.0),
+                          child: Column(
+                            children:
+                                widget.block.children.map((child) {
+                                  return NotionBlockWidget(key: ValueKey(child.id), block: child, onRemove: () => widget.onRemove(), onUpdate: (updatedChild) => widget.onUpdate(widget.block), onToggleCollapse: () => widget.onToggleCollapse(), onAddBlock: widget.onAddBlock);
+                                }).toList(),
+                          ),
+                        ),
+                    ],
                   ),
 
-                  // Block editor
-                  NotionBlockEditor(
-                    block: widget.block,
-                    focusNode: _focusNode,
-                    onTextChanged: _onTextChanged,
-                    onShowBlockSelector: () => setState(() => _showBlockSelector = true),
-                    onRemove: widget.onRemove,
-                    onToggleCollapse: widget.onToggleCollapse,
-                    onAddNewBlock: widget.onAddNewBlock,
-                  ),
-
-                  // Children blocks (for toggle, etc.)
-                  if (widget.block.children.isNotEmpty && !widget.block.isCollapsed)
-                    Container(
-                      margin: const EdgeInsets.only(left: 24.0),
-                      child: Column(
-                        children:
-                            widget.block.children.map((child) {
-                              return NotionBlockWidget(key: ValueKey(child.id), block: child, onRemove: () => widget.onRemove(), onUpdate: (updatedChild) => widget.onUpdate(widget.block), onToggleCollapse: () => widget.onToggleCollapse(), onAddBlock: widget.onAddBlock);
-                            }).toList(),
+                  // Block selector as overlay (when showing)
+                  if (_showBlockSelector)
+                    Positioned(
+                      left: 0,
+                      top: 32,
+                      child: TapRegion(
+                        onTapOutside: (event) => setState(() => _showBlockSelector = false),
+                        child: NotionBlockSelector(currentType: widget.block.type, onTypeChanged: _onBlockTypeChanged, onAddBlock: _onAddBlock, onClose: () => setState(() => _showBlockSelector = false)),
                       ),
                     ),
                 ],
